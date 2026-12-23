@@ -1,6 +1,6 @@
 # MediAdmin AI — Intelligent Healthcare Administrative Automation Agent
 
-**Live Frontend URL:** [https://ais-pre-h433e2h3e4iog5v2cgan6f-1040621792673.asia-northeast1.run.app](https://ais-pre-h433e2h3e4iog5v2cgan6f-1040621792673.asia-northeast1.run.app)
+**Live Frontend URL:https://mediadmin-ai.ai.studio/
 
 MediAdmin AI is an integrated, AI-powered healthcare administrative automation platform built to help hospitals, clinics, and outpatient facilities manage routine administrative workflows while maintaining strict data privacy, role-based access control, and human-in-the-loop oversight.
 
