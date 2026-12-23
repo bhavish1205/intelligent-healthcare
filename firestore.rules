@@ -1,0 +1,468 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Core Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidMrn(mrn) {
+      return mrn is string && mrn.size() >= 3 && mrn.size() <= 32 && mrn.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'bhavishking2005@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function hasStaffProfile() {
+      return isVerified() && exists(/databases/$(database)/documents/staffProfiles/$(request.auth.uid));
+    }
+
+    function staffRole() {
+      return get(/databases/$(database)/documents/staffProfiles/$(request.auth.uid)).data.role;
+    }
+
+    function isStaff() {
+      return isAdmin() || (
+        hasStaffProfile() &&
+        staffRole() in ['admin', 'coordinator', 'billing', 'viewer']
+      );
+    }
+
+    function canEditOperations() {
+      return isAdmin() || (
+        hasStaffProfile() &&
+        staffRole() in ['admin', 'coordinator']
+      );
+    }
+
+    function canEditBilling() {
+      return isAdmin() || (
+        hasStaffProfile() &&
+        staffRole() in ['admin', 'billing', 'coordinator']
+      );
+    }
+
+    function isBoundedStringList(val, maxItems, maxItemLen) {
+      return val is list &&
+        val.size() <= maxItems &&
+        (val.size() == 0 || (val[0] is string && val[0].size() <= maxItemLen));
+    }
+
+    function optionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function optionalId(data, field) {
+      return !(field in data) || data[field] == '' || isValidId(data[field]);
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.grantedAt is timestamp;
+    }
+
+    function isValidStaffProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'department', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'department', 'photoURL', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.role in ['admin', 'coordinator', 'billing', 'viewer'] &&
+        data.department is string && data.department.size() <= 100 &&
+        optionalString(data, 'photoURL', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPatient(data) {
+      return data.keys().hasAll([
+          'createdByUid', 'mrn', 'fullName', 'dateOfBirth', 'phone',
+          'insuranceProvider', 'insuranceStatus', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'createdByUid', 'mrn', 'fullName', 'dateOfBirth', 'phone', 'email',
+          'insuranceProvider', 'policyNumber', 'groupNumber', 'insuranceStatus',
+          'verificationNotes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.createdByUid) &&
+        isValidMrn(data.mrn) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.dateOfBirth is string && data.dateOfBirth.size() >= 4 && data.dateOfBirth.size() <= 20 &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 32 &&
+        optionalString(data, 'email', 200) &&
+        data.insuranceProvider is string && data.insuranceProvider.size() <= 120 &&
+        optionalString(data, 'policyNumber', 64) &&
+        optionalString(data, 'groupNumber', 64) &&
+        data.insuranceStatus in ['Verified', 'Pending Review', 'Missing Info', 'Self-Pay'] &&
+        optionalString(data, 'verificationNotes', 1000) &&
+        data.status in ['Active', 'Pending Intake', 'Archived'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data) {
+      return data.keys().hasAll([
+          'createdByUid', 'patientId', 'patientName', 'department', 'providerName',
+          'scheduledDate', 'scheduledTime', 'visitType', 'status', 'reminderStatus',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'createdByUid', 'patientId', 'patientName', 'department', 'providerName',
+          'scheduledDate', 'scheduledTime', 'visitType', 'status', 'reminderStatus',
+          'reminderDraft', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.createdByUid) &&
+        isValidId(data.patientId) &&
+        data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120 &&
+        data.department is string && data.department.size() >= 2 && data.department.size() <= 100 &&
+        data.providerName is string && data.providerName.size() >= 2 && data.providerName.size() <= 120 &&
+        data.scheduledDate is string && data.scheduledDate.size() >= 8 && data.scheduledDate.size() <= 20 &&
+        data.scheduledTime is string && data.scheduledTime.size() >= 4 && data.scheduledTime.size() <= 20 &&
+        data.visitType in ['New Patient', 'Follow-Up', 'Annual Physical', 'Diagnostic', 'Telehealth'] &&
+        data.status in ['Scheduled', 'Confirmed', 'Rescheduled', 'Completed', 'Cancelled'] &&
+        data.reminderStatus in ['Not Drafted', 'Drafted', 'Approved', 'Sent'] &&
+        optionalString(data, 'reminderDraft', 1200) &&
+        optionalString(data, 'notes', 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBillingInquiry(data) {
+      return data.keys().hasAll([
+          'createdByUid', 'patientName', 'invoiceNumber', 'amountCents',
+          'category', 'description', 'status', 'priority', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'createdByUid', 'patientId', 'patientName', 'invoiceNumber', 'amountCents',
+          'category', 'description', 'aiDraftResponse', 'status', 'priority',
+          'resolutionNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.createdByUid) &&
+        optionalId(data, 'patientId') &&
+        data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120 &&
+        data.invoiceNumber is string && data.invoiceNumber.size() >= 2 && data.invoiceNumber.size() <= 40 &&
+        data.amountCents is int && data.amountCents >= 0 && data.amountCents <= 100000000 &&
+        data.category in ['Copay Question', 'Claim Denial', 'Itemized Statement', 'Payment Plan', 'Insurance Update'] &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 2000 &&
+        optionalString(data, 'aiDraftResponse', 3000) &&
+        data.status in ['Open', 'Under Review', 'Resolved', 'Escalated'] &&
+        data.priority in ['Low', 'Standard', 'High'] &&
+        optionalString(data, 'resolutionNotes', 1500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminDocument(data) {
+      return data.keys().hasAll([
+          'createdByUid', 'fileName', 'documentType', 'patientName',
+          'extractedSummary', 'sensitivityLevel', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'createdByUid', 'fileName', 'documentType', 'patientName',
+          'extractedSummary', 'providerName', 'policyNumber', 'effectiveDate',
+          'actionItems', 'sensitivityLevel', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.createdByUid) &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160 &&
+        data.documentType in ['Insurance Card', 'Referral Letter', 'Intake Form', 'Consent Form', 'Billing Statement', 'Other'] &&
+        data.patientName is string && data.patientName.size() <= 120 &&
+        data.extractedSummary is string && data.extractedSummary.size() <= 2000 &&
+        optionalString(data, 'providerName', 120) &&
+        optionalString(data, 'policyNumber', 64) &&
+        optionalString(data, 'effectiveDate', 32) &&
+        (!('actionItems' in data) || isBoundedStringList(data.actionItems, 10, 240)) &&
+        data.sensitivityLevel in ['Standard', 'PHI Sensitive', 'High Confidentiality'] &&
+        data.status in ['Extracted', 'Pending Review', 'Verified', 'Flagged'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidApprovalTask(data) {
+      return data.keys().hasAll([
+          'createdByUid', 'taskType', 'title', 'aiSummary', 'proposedAction',
+          'riskLevel', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'createdByUid', 'taskType', 'title', 'targetCollection', 'targetId',
+          'aiSummary', 'proposedAction', 'policyFlags', 'riskLevel', 'status',
+          'reviewerUid', 'reviewerName', 'reviewerNote', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.createdByUid) &&
+        data.taskType in ['Patient Intake', 'Appointment Action', 'Reminder Message', 'Billing Response', 'Document Review'] &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
+        optionalString(data, 'targetCollection', 60) &&
+        optionalId(data, 'targetId') &&
+        data.aiSummary is string && data.aiSummary.size() <= 2000 &&
+        data.proposedAction is string && data.proposedAction.size() <= 2000 &&
+        (!('policyFlags' in data) || isBoundedStringList(data.policyFlags, 10, 160)) &&
+        data.riskLevel in ['Low', 'Medium', 'High'] &&
+        data.status in ['Pending', 'Approved', 'Revision Requested', 'Rejected'] &&
+        optionalId(data, 'reviewerUid') &&
+        optionalString(data, 'reviewerName', 120) &&
+        optionalString(data, 'reviewerNote', 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'actorUid', 'actorName', 'actorRole', 'action', 'resourceType', 'summary', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'actorUid', 'actorName', 'actorRole', 'action', 'resourceType', 'resourceId', 'summary', 'createdAt'
+        ]) &&
+        isValidId(data.actorUid) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+        data.actorRole in ['admin', 'coordinator', 'billing', 'viewer'] &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+        data.resourceType is string && data.resourceType.size() >= 2 && data.resourceType.size() <= 60 &&
+        optionalString(data, 'resourceId', 128) &&
+        data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 500 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWorkspaceMeta(data) {
+      return data.keys().hasAll(['seededByUid', 'seededAt', 'seedVersion']) &&
+        data.keys().hasOnly(['seededByUid', 'seededAt', 'seedVersion']) &&
+        isValidId(data.seededByUid) &&
+        data.seededAt is timestamp &&
+        data.seedVersion is int && data.seedVersion >= 1 && data.seedVersion <= 100;
+    }
+
+    // ---------- Collections ----------
+    match /admins/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(userId) && isValidAdminMarker(incoming()) && incoming().grantedAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /staffProfiles/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isStaff());
+      allow list: if isAdmin() || isStaff();
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidStaffProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || incoming().role == 'coordinator');
+      allow update: if isValidStaffProfile(incoming()) &&
+        isVerified() &&
+        isValidId(userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'department', 'photoURL', 'updatedAt'])) ||
+          (request.auth.uid == userId && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'photoURL', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /patients/{patientId} {
+      allow get: if isValidId(patientId) && (isAdmin() || isStaff());
+      allow list: if isAdmin() || isStaff();
+      allow create: if isVerified() &&
+        isValidId(patientId) &&
+        isValidPatient(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        canEditOperations();
+      allow update: if isValidPatient(incoming()) &&
+        isVerified() &&
+        isValidId(patientId) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'mrn', 'fullName', 'dateOfBirth', 'phone', 'email', 'insuranceProvider',
+            'policyNumber', 'groupNumber', 'insuranceStatus', 'verificationNotes', 'status', 'updatedAt'
+          ])) ||
+          (canEditOperations() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'phone', 'email', 'insuranceProvider', 'policyNumber', 'groupNumber',
+            'insuranceStatus', 'verificationNotes', 'status', 'updatedAt'
+          ]))
+        );
+      allow delete: if isAdmin() && isValidId(patientId);
+    }
+
+    match /appointments/{appointmentId} {
+      allow get: if isValidId(appointmentId) && (isAdmin() || isStaff());
+      allow list: if isAdmin() || isStaff();
+      allow create: if isVerified() &&
+        isValidId(appointmentId) &&
+        isValidAppointment(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        canEditOperations();
+      allow update: if isValidAppointment(incoming()) &&
+        isVerified() &&
+        isValidId(appointmentId) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().patientId == existing().patientId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'patientName', 'department', 'providerName', 'scheduledDate', 'scheduledTime',
+            'visitType', 'status', 'reminderStatus', 'reminderDraft', 'notes', 'updatedAt'
+          ])) ||
+          (canEditOperations() && existing().status != 'Cancelled' && incoming().diff(existing()).affectedKeys().hasOnly([
+            'scheduledDate', 'scheduledTime', 'department', 'providerName', 'visitType',
+            'status', 'reminderStatus', 'reminderDraft', 'notes', 'updatedAt'
+          ]))
+        );
+      allow delete: if isAdmin() && isValidId(appointmentId);
+    }
+
+    match /billingInquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && (isAdmin() || isStaff());
+      allow list: if isAdmin() || isStaff();
+      allow create: if isVerified() &&
+        isValidId(inquiryId) &&
+        isValidBillingInquiry(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        canEditBilling();
+      allow update: if isValidBillingInquiry(incoming()) &&
+        isVerified() &&
+        isValidId(inquiryId) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'patientName', 'invoiceNumber', 'amountCents', 'category', 'description',
+            'aiDraftResponse', 'status', 'priority', 'resolutionNotes', 'updatedAt'
+          ])) ||
+          (canEditBilling() && existing().status != 'Resolved' && incoming().diff(existing()).affectedKeys().hasOnly([
+            'aiDraftResponse', 'status', 'priority', 'resolutionNotes', 'updatedAt'
+          ]))
+        );
+      allow delete: if isAdmin() && isValidId(inquiryId);
+    }
+
+    match /documents/{documentId} {
+      allow get: if isValidId(documentId) && (isAdmin() || isStaff());
+      allow list: if isAdmin() || isStaff();
+      allow create: if isVerified() &&
+        isValidId(documentId) &&
+        isValidAdminDocument(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        canEditOperations();
+      allow update: if isValidAdminDocument(incoming()) &&
+        isVerified() &&
+        isValidId(documentId) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'documentType', 'patientName', 'extractedSummary', 'providerName', 'policyNumber',
+            'effectiveDate', 'actionItems', 'sensitivityLevel', 'status', 'updatedAt'
+          ])) ||
+          (canEditOperations() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'patientName', 'providerName', 'policyNumber', 'effectiveDate', 'actionItems', 'updatedAt'
+          ]))
+        );
+      allow delete: if isAdmin() && isValidId(documentId);
+    }
+
+    match /approvalTasks/{taskId} {
+      allow get: if isValidId(taskId) && (isAdmin() || isStaff());
+      allow list: if isAdmin() || isStaff();
+      allow create: if isVerified() &&
+        isValidId(taskId) &&
+        isValidApprovalTask(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().status == 'Pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isStaff();
+      allow update: if isValidApprovalTask(incoming()) &&
+        isVerified() &&
+        isValidId(taskId) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            canEditBilling() &&
+            !(existing().status in ['Approved', 'Rejected']) &&
+            incoming().reviewerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'reviewerUid', 'reviewerName', 'reviewerNote', 'proposedAction', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(taskId);
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && (isAdmin() || isStaff());
+      allow list: if isAdmin() || isStaff();
+      allow create: if isVerified() &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        isStaff();
+      allow update, delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (isAdmin() || isStaff());
+      allow list: if isAdmin();
+      allow create: if isVerified() &&
+        isValidId(settingId) &&
+        isValidWorkspaceMeta(incoming()) &&
+        incoming().seededByUid == request.auth.uid &&
+        incoming().seededAt == request.time &&
+        canEditOperations();
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "MediAdmin AI",
+  "description": "Intelligent healthcare administrative automation platform with server-side Gemini AI intake, appointment scheduling, insurance & billing workflows, document processing, human-in-the-loop approvals, and staff governance dashboards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

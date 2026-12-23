@@ -1,0 +1,205 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "Admin Marker",
+      "description": "Trusted registry marking a user UID as an administrator.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "StaffProfile": {
+      "title": "Staff Profile",
+      "description": "Staff user profile and role assignment for clinic RBAC.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["admin", "coordinator", "billing", "viewer"] },
+        "department": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "department", "createdAt", "updatedAt"]
+    },
+    "Patient": {
+      "title": "Patient",
+      "description": "Patient registration and insurance intake record.",
+      "type": "object",
+      "properties": {
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mrn": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "dateOfBirth": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 200 },
+        "insuranceProvider": { "type": "string", "maxLength": 120 },
+        "policyNumber": { "type": "string", "maxLength": 64 },
+        "groupNumber": { "type": "string", "maxLength": 64 },
+        "insuranceStatus": { "type": "string", "enum": ["Verified", "Pending Review", "Missing Info", "Self-Pay"] },
+        "verificationNotes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Active", "Pending Intake", "Archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdByUid", "mrn", "fullName", "dateOfBirth", "phone", "insuranceProvider", "insuranceStatus", "status", "createdAt", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Scheduled clinic visit and reminder coordination record.",
+      "type": "object",
+      "properties": {
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "providerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "scheduledDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "scheduledTime": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "visitType": { "type": "string", "enum": ["New Patient", "Follow-Up", "Annual Physical", "Diagnostic", "Telehealth"] },
+        "status": { "type": "string", "enum": ["Scheduled", "Confirmed", "Rescheduled", "Completed", "Cancelled"] },
+        "reminderStatus": { "type": "string", "enum": ["Not Drafted", "Drafted", "Approved", "Sent"] },
+        "reminderDraft": { "type": "string", "maxLength": 1200 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdByUid", "patientId", "patientName", "department", "providerName", "scheduledDate", "scheduledTime", "visitType", "status", "reminderStatus", "createdAt", "updatedAt"]
+    },
+    "BillingInquiry": {
+      "title": "Billing Inquiry",
+      "description": "Patient billing question, insurance claim follow-up, or dispute ticket.",
+      "type": "object",
+      "properties": {
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "invoiceNumber": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "amountCents": { "type": "integer" },
+        "category": { "type": "string", "enum": ["Copay Question", "Claim Denial", "Itemized Statement", "Payment Plan", "Insurance Update"] },
+        "description": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "aiDraftResponse": { "type": "string", "maxLength": 3000 },
+        "status": { "type": "string", "enum": ["Open", "Under Review", "Resolved", "Escalated"] },
+        "priority": { "type": "string", "enum": ["Low", "Standard", "High"] },
+        "resolutionNotes": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdByUid", "patientName", "invoiceNumber", "amountCents", "category", "description", "status", "priority", "createdAt", "updatedAt"]
+    },
+    "AdminDocument": {
+      "title": "Administrative Document",
+      "description": "Structured metadata extracted from administrative intake documents, referrals, or insurance cards.",
+      "type": "object",
+      "properties": {
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "documentType": { "type": "string", "enum": ["Insurance Card", "Referral Letter", "Intake Form", "Consent Form", "Billing Statement", "Other"] },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "extractedSummary": { "type": "string", "maxLength": 2000 },
+        "providerName": { "type": "string", "maxLength": 120 },
+        "policyNumber": { "type": "string", "maxLength": 64 },
+        "effectiveDate": { "type": "string", "maxLength": 32 },
+        "actionItems": { "type": "array", "description": "Up to 10 extracted follow-up steps" },
+        "sensitivityLevel": { "type": "string", "enum": ["Standard", "PHI Sensitive", "High Confidentiality"] },
+        "status": { "type": "string", "enum": ["Extracted", "Pending Review", "Verified", "Flagged"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdByUid", "fileName", "documentType", "patientName", "extractedSummary", "sensitivityLevel", "status", "createdAt", "updatedAt"]
+    },
+    "ApprovalTask": {
+      "title": "Approval Task",
+      "description": "Human-in-the-loop review queue item generated by AI automation workflows.",
+      "type": "object",
+      "properties": {
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskType": { "type": "string", "enum": ["Patient Intake", "Appointment Action", "Reminder Message", "Billing Response", "Document Review"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "targetCollection": { "type": "string", "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "aiSummary": { "type": "string", "maxLength": 2000 },
+        "proposedAction": { "type": "string", "maxLength": 2000 },
+        "policyFlags": { "type": "array", "description": "Up to 10 governance or privacy flags" },
+        "riskLevel": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Revision Requested", "Rejected"] },
+        "reviewerUid": { "type": "string", "maxLength": 128 },
+        "reviewerName": { "type": "string", "maxLength": 120 },
+        "reviewerNote": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdByUid", "taskType", "title", "aiSummary", "proposedAction", "riskLevel", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Append-only immutable audit entry capturing administrative and AI review actions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["admin", "coordinator", "billing", "viewer"] },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "resourceType": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "resourceId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "action", "resourceType", "summary", "createdAt"]
+    },
+    "WorkspaceMeta": {
+      "title": "Workspace Metadata",
+      "description": "Tracks one-time sample dataset initialization sentinel.",
+      "type": "object",
+      "properties": {
+        "seededByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seededAt": { "type": "string", "format": "date-time" },
+        "seedVersion": { "type": "integer" }
+      },
+      "required": ["seededByUid", "seededAt", "seedVersion"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted administrator marker documents keyed by Firebase Auth UID."
+    },
+    "/staffProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/StaffProfile" },
+      "description": "Clinic staff profiles with role assignments; self-signup defaults strictly to coordinator."
+    },
+    "/patients/{patientId}": {
+      "schema": { "$ref": "#/entities/Patient" },
+      "description": "Patient demographic and insurance records restricted to verified clinic staff."
+    },
+    "/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Scheduled appointments and drafted reminder content."
+    },
+    "/billingInquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/BillingInquiry" },
+      "description": "Billing questions, claim reviews, and AI-drafted replies."
+    },
+    "/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/AdminDocument" },
+      "description": "Structured metadata extracted from uploaded administrative documents (no raw blobs)."
+    },
+    "/approvalTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/ApprovalTask" },
+      "description": "Human-in-the-loop review queue for AI-proposed actions."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable append-only operational and governance audit trail."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMeta" },
+      "description": "Workspace initialization sentinel records."
+    }
+  }
+}
